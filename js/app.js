@@ -516,13 +516,13 @@ function logPhoto(date) {
         <label class="btn primary">Foto aufnehmen<input type="file" accept="image/*" capture="environment" data-change="photoFile" hidden></label>
         <label class="btn ghost">Aus Galerie<input type="file" accept="image/*" data-change="photoFile" hidden></label>
       </div>
-      <p class="small muted mt">Das Foto wird zur Schätzung an OpenRouter übertragen. Ohne API-Key (Profil → KI) nur manuell erfassen.</p>
+      <p class="small muted mt">Das Foto wird zur Schätzung an den KI-Anbieter übertragen. Ohne API-Key (Profil → KI) nur manuell erfassen.</p>
     </div>`;
   }
   if (p.stage === 'preview') {
     return `<div class="card">
       <img class="photo-preview" src="${p.dataUrl}" alt="Vorschau">
-      <p class="small muted">Das Foto wird zur Schätzung an OpenRouter übertragen.</p>
+      <p class="small muted">Das Foto wird zur Schätzung an den KI-Anbieter übertragen.</p>
       ${!state.aiKey ? '<div class="hint">Kein API-Key hinterlegt – bitte in Profil → KI eintragen.</div>' : ''}
       <div class="row gap">
         <button class="btn primary" data-act="photoEstimate">Kalorien schätzen</button>
@@ -839,11 +839,12 @@ function viewProfile() {
       <div class="card">
         <div class="card-title">KI-Schätzung (Foto)</div>
         <form data-form="ai" novalidate>
-          <div class="field"><label>OpenRouter API-Key</label><input name="key" type="password" value="${esc(state.aiKey)}" autocomplete="off" placeholder="sk-or-…"></div>
+          <div class="field"><label>API-Key</label><input name="key" type="password" value="${esc(state.aiKey)}" autocomplete="off" placeholder="sk-or-…"></div>
           <div class="field"><label>Modell</label><input name="model" value="${esc(state.settings.aiModel)}" autocomplete="off"></div>
+          <div class="field"><label>API-Adresse (leer = OpenRouter)</label><input name="base" value="${esc(state.settings.aiBase || '')}" autocomplete="off" placeholder="https://api.entrim.ai/v1/chat/completions"></div>
           <button class="btn ghost" type="submit">Speichern</button>
         </form>
-        <div class="small muted mt">Key bleibt nur auf diesem Gerät und wird nur für die Foto-Schätzung an OpenRouter gesendet.</div>
+        <div class="small muted mt">Key bleibt nur auf diesem Gerät und wird nur für die Foto-Schätzung an die eingestellte API-Adresse gesendet.</div>
       </div>
 
       <div class="card">
@@ -1011,7 +1012,7 @@ async function runEstimate() {
   if (!state.aiKey) { ui.photo = { ...p, stage: 'error', error: 'NO_KEY' }; render(); return; }
   ui.photo = { ...p, stage: 'loading' };
   render();
-  const res = await F.estimateMeal(p.dataUrl, state.aiKey, state.settings.aiModel);
+  const res = await F.estimateMeal(p.dataUrl, state.aiKey, state.settings.aiModel, state.settings.aiBase);
   if (ui.photo !== null && ui.photo.stage !== 'loading') return; // abgebrochen
   if (!res.ok) { ui.photo = { ...p, stage: 'error', error: res.error }; render(); return; }
   let comp;
@@ -1595,6 +1596,7 @@ function handleSubmit(e) {
     state.aiKey = String(fd.get('key') || '').trim();
     const model = String(fd.get('model') || '').trim();
     if (model) state.settings.aiModel = model;
+    state.settings.aiBase = String(fd.get('base') || '').trim();
     S.save(state); render(); showToast('KI-Einstellungen gespeichert'); render();
     return;
   }

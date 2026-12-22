@@ -19,7 +19,7 @@ statischen Hoster, z. B. GitHub Pages: alle Dateien dieses Ordners hochladen, fe
 - **Erfassen**: Tag wählen (Starttag bis heute), Reiter **Manuell · Gerichte · Foto · Barcode · Getränke**.
   - Manuell: Name + kcal, Einträge bearbeiten/löschen (Rückgängig), „Noch einmal“-Kopie.
   - Gerichte: Favoriten und weitere Gerichte, anlegen/bearbeiten/löschen, Stern, Suche.
-  - Foto: Bild verkleinern (1024 px, JPEG 80 %), KI-Schätzung über **OpenRouter** (API-Key in Profil → KI, Standardmodell `google/gemma-4-31b-it:free`), Bestandteile gegen **BLS 4.0** auflösen, Portionen klein/mittel/groß, Bearbeiten (Gramm, kcal/100 g, sperren, hinzufügen per BLS-Suche, eigener Wert, zurücksetzen), „Zur Gerichteliste“.
+  - Foto: Bild verkleinern (1024 px, JPEG 80 %), KI-Schätzung über eine OpenAI-kompatible Chat-Completions-Adresse (Profil → KI: API-Key, Modell, API-Adresse; leer = OpenRouter, Standardmodell `google/gemma-4-31b-it:free`; für entrim z. B. `https://api.entrim.ai/v1/chat/completions` mit `deepseek-ai/DeepSeek-V4.1-Flash-1214`), Bestandteile gegen **BLS 4.0** auflösen, Portionen klein/mittel/groß, Bearbeiten (Gramm, kcal/100 g, sperren, hinzufügen per BLS-Suche, eigener Wert, zurücksetzen), „Zur Gerichteliste“.
   - Barcode: Nummer eingeben → **Open Food Facts**; im Chrome/Android zusätzlich Kamera-Scan (BarcodeDetector), Safari/iOS tippt die Nummer.
   - Getränke: Karten mit Mengen-Chips und Tageszähler, Zurücksetzen, Rückgängig, 10-l-Deckel, Getränke verwalten (Favorit, kcal/l, Mengen).
 - **Tagesscheck**: Bilanz, Mahlzeiten, Getränke, Aktivitäten je Tag; Status abgeleitet (OFFEN/ABGESCHLOSSEN/UNGÜLTIG).
@@ -31,12 +31,12 @@ statischen Hoster, z. B. GitHub Pages: alle Dateien dieses Ordners hochladen, fe
 
 - Health-Connect-Schritte und Gemini Nano (auf dem iPhone nicht verfügbar bzw. ohne Mac/Apple-Konto nicht baubar).
 - Abend-Push um 22:00 (Web-Push bräuchte einen Server; die App ist rein statisch).
-- Das Foto wird immer an OpenRouter geschickt (kein On-Device-Modell).
+- Das Foto wird immer an die eingestellte API-Adresse geschickt (kein On-Device-Modell); Standard ist OpenRouter, entrim funktioniert mit derselben Anfrage.
 
 ## Daten
 
 Alles liegt im `localStorage` des Geräts (`kilocoach.v1`). Kein Konto, keine Cloud, kein Tracking.
-Netzwerk nur für die KI-Schätzung (OpenRouter, eigener Key) und die Barcode-Abfrage (Open Food Facts).
+Netzwerk nur für die KI-Schätzung (eingestellte API-Adresse, eigener Key) und die Barcode-Abfrage (Open Food Facts).
 
 ## Prüfen
 

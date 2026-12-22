@@ -16,7 +16,7 @@ export function emptyState() {
   return {
     v: 1,
     profile: null,
-    settings: { startDate: null, targetWeightKg: null, portionSmall: 0.75, portionLarge: 1.25, aiModel: 'google/gemma-4-31b-it:free' },
+    settings: { startDate: null, targetWeightKg: null, portionSmall: 0.75, portionLarge: 1.25, aiModel: 'google/gemma-4-31b-it:free', aiBase: '' },
     aiKey: '',
     periods: [],
     measurements: [],

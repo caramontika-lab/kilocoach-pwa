@@ -66,11 +66,14 @@ export async function prepareImage(file) {
   return dataUrl;
 }
 
-export async function estimateMeal(dataUrl, apiKey, model) {
+export const DEFAULT_AI_URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+export async function estimateMeal(dataUrl, apiKey, model, baseUrl) {
   if (!apiKey) return { ok: false, error: 'NO_KEY' };
+  const url = (baseUrl || '').trim() || DEFAULT_AI_URL;
   let res;
   try {
-    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
