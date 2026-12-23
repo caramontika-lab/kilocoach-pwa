@@ -535,8 +535,9 @@ function logPhoto(date) {
   }
   if (p.stage === 'error') {
     const txt = { NO_KEY: 'Kein API-Key hinterlegt (Profil → KI).', RATE_LIMITED: 'Der Anbieter drosselt gerade – bitte später erneut.', NETWORK: 'Netzwerkfehler – keine Verbindung.', UNAVAILABLE: 'Der Anbieter ist nicht erreichbar.', INVALID_RESPONSE: 'Die Antwort war nicht verwertbar.' }[p.error] || 'Fehler bei der Schätzung.';
+    const hint = p.error === 'UNAVAILABLE' && (p.status || p.detail) ? ` (HTTP ${p.status || '?'}${p.detail ? ': ' + p.detail : ''})` : '';
     return `<div class="card">
-      <div class="error">${esc(txt)}</div>
+      <div class="error">${esc(txt + hint)}</div>
       <div class="row gap">
         <button class="btn primary" data-act="photoEstimate">Erneut versuchen</button>
         <button class="btn ghost" data-act="photoReset">Manuell eintragen</button>
@@ -845,6 +846,7 @@ function viewProfile() {
           <button class="btn ghost" type="submit">Speichern</button>
         </form>
         <div class="small muted mt">Key bleibt nur auf diesem Gerät und wird nur für die Foto-Schätzung an die eingestellte API-Adresse gesendet.</div>
+        <div class="small muted">Beispiele — OpenRouter: Adresse leer, Modell <code>google/gemma-4-31b-it:free</code>. entrim: Adresse <code>https://api.entrim.ai/v1/chat/completions</code>, Modell <code>deepseek-ai/DeepSeek-V4.1-Flash-1214</code>.</div>
       </div>
 
       <div class="card">
@@ -1014,7 +1016,7 @@ async function runEstimate() {
   render();
   const res = await F.estimateMeal(p.dataUrl, state.aiKey, state.settings.aiModel, state.settings.aiBase);
   if (ui.photo !== null && ui.photo.stage !== 'loading') return; // abgebrochen
-  if (!res.ok) { ui.photo = { ...p, stage: 'error', error: res.error }; render(); return; }
+  if (!res.ok) { ui.photo = { ...p, stage: 'error', error: res.error, status: res.status, detail: res.detail }; render(); return; }
   let comp;
   try {
     const resolved = await F.resolveComponents(res.estimate);

@@ -70,7 +70,8 @@ export const DEFAULT_AI_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 export async function estimateMeal(dataUrl, apiKey, model, baseUrl) {
   if (!apiKey) return { ok: false, error: 'NO_KEY' };
-  const url = (baseUrl || '').trim() || DEFAULT_AI_URL;
+  let url = (baseUrl || '').trim() || DEFAULT_AI_URL;
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
   let res;
   try {
     res = await fetch(url, {
@@ -87,7 +88,15 @@ export async function estimateMeal(dataUrl, apiKey, model, baseUrl) {
   }
   if (res.status === 401 || res.status === 403) return { ok: false, error: 'NO_KEY' };
   if (res.status === 429) return { ok: false, error: 'RATE_LIMITED' };
-  if (!res.ok) return { ok: false, error: 'UNAVAILABLE' };
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const j = await res.json();
+      detail = j?.error?.message || j?.detail || j?.error || '';
+      if (typeof detail !== 'string') detail = JSON.stringify(detail);
+    } catch (e) { /* keine JSON-Antwort */ }
+    return { ok: false, error: 'UNAVAILABLE', status: res.status, detail: String(detail).slice(0, 240) };
+  }
   let body;
   try { body = await res.json(); } catch (e) { return { ok: false, error: 'INVALID_RESPONSE' }; }
   const content = body?.choices?.[0]?.message?.content;
