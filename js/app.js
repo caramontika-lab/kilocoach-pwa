@@ -49,6 +49,7 @@ function dateStr(s) { return s === S.today() ? 'Heute' : D.formatDateDe(s); }
 const IC = {
   camera: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
   barcode: '<svg viewBox="0 0 24 24" class="ic"><path d="M4 5v14M7 5v14M10 5v9M13 5v14M16 5v9M19 5v14"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16"/></svg>',
   note: '<svg viewBox="0 0 24 24" class="ic"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 13h6"/></svg>',
   drink: '<svg viewBox="0 0 24 24" class="ic"><path d="M7 4h10l-1.5 15h-7z"/><path d="M8 9h8"/></svg>',
   star: '<svg viewBox="0 0 24 24" class="ic"><path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/></svg>',
@@ -63,6 +64,7 @@ const IC = {
 function originIcon(entry) {
   if (entry.source === 'PHOTO_AI') return IC.camera;
   if (entry.source === 'BARCODE') return IC.barcode;
+  if (entry.source === 'WEB') return IC.globe;
   if (entry.source === 'DRINK') return IC.drink;
   if (entry.source === 'DISH') {
     const dish = state.dishes.find((d) => d.id === entry.dishId);
@@ -434,19 +436,20 @@ function viewLog() {
   if (date > today) date = today;
   ui.day = date;
 
-  const modes = [['manual', 'Manuell'], ['dishes', 'Gerichte'], ['photo', 'Foto'], ['barcode', 'Barcode'], ['drinks', 'Getränke']];
+  const modes = [['manual', 'Manuell'], ['dishes', 'Gerichte'], ['photo', 'Foto'], ['barcode', 'Barcode'], ['search', 'Suche'], ['drinks', 'Getränke']];
   let body = '';
   if (ui.logMode === 'manual') body = logManual(date);
   else if (ui.logMode === 'dishes') body = logDishes(date);
   else if (ui.logMode === 'photo') body = logPhoto(date);
   else if (ui.logMode === 'barcode') body = logBarcode(date);
+  else if (ui.logMode === 'search') body = logSearch(date);
   else body = logDrinks(date);
 
   return `<div class="screen">
     <header class="topbar"><h2>Erfassen</h2><span class="muted small">${dateStr(date)}</span></header>
     <div class="content">
       ${dayNav(date, today, startDate)}
-      <div class="seg">${modes.map(([id, label]) => `<button class="seg-btn ${ui.logMode === id ? 'active' : ''}" data-act="logMode" data-mode="${id}">${label}</button>`).join('')}</div>
+      <div class="seg small-seg">${modes.map(([id, label]) => `<button class="seg-btn ${ui.logMode === id ? 'active' : ''}" data-act="logMode" data-mode="${id}">${label}</button>`).join('')}</div>
       ${body}
     </div>
   </div>${tabBar()}`;
@@ -661,6 +664,68 @@ function logBarcode(date) {
     </form>`;
   }
   return body;
+}
+
+// ---- Suche (Internet)
+
+function wsState() {
+  if (!ui.ws) ui.ws = { q: '', stage: 'idle', mcd: [], off: [], offErr: '', pick: null };
+  return ui.ws;
+}
+
+function wsPickCard(p) {
+  const total = Math.round(D.componentKcal(num(p.grams) || 0, num(p.kcal100) || 0));
+  return `<div class="card">
+    <div class="card-title">Übernehmen <span class="muted small">Open Food Facts</span></div>
+    <div class="field"><label>Name</label><input data-change="wsPickName" value="${esc(p.name)}" maxlength="60"></div>
+    <div class="row gap">
+      <div class="field grow"><label>kcal/100 g</label><input data-change="wsPickKcal" inputmode="decimal" value="${esc(p.kcal100)}"></div>
+      <div class="field grow"><label>Gramm</label><input data-change="wsPickGrams" inputmode="numeric" value="${esc(p.grams)}"></div>
+    </div>
+    <div class="big-line"><b class="big">${fmtKcal(total)} kcal</b></div>
+    <div class="row gap"><button class="btn primary" data-act="wsPickSave">Speichern</button><button class="btn ghost" data-act="wsPickCancel">Abbrechen</button></div>
+  </div>`;
+}
+
+function logSearch(date) {
+  const ws = wsState();
+  let body = `<form class="card" data-form="webSearch" novalidate>
+      <div class="field"><label>Gericht oder Produkt</label><input name="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(ws.q || '')}" placeholder="z. B. McMuffin Bacon"></div>
+      <button class="btn primary full" type="submit">Kalorien suchen</button>
+      <div class="small muted mt">Sucht bei McDonald's Österreich (mcdonalds.at, je Portion) und in Open Food Facts (je 100 g).</div>
+    </form>`;
+
+  if (ws.stage === 'loading') {
+    body += `<div class="card center"><div class="spinner"></div><p>Suche „${esc(ws.q)}" …</p></div>`;
+  } else if (ws.stage === 'done') {
+    if (ws.pick) body += wsPickCard(ws.pick);
+    body += `<div class="card list">
+      <div class="card-title">McDonald's Österreich <span class="muted small">je Portion</span></div>
+      ${ws.mcd.length ? ws.mcd.map((it, i) => `<button class="item item-tap" data-act="wsAddMcd" data-i="${i}"><span class="item-main">${esc(it.name)}</span><span class="kcal">${fmtKcal(it.kcal)} kcal</span></button>`).join('')
+        : `<div class="small muted">Kein Treffer auf mcdonalds.at für „${esc(ws.q)}".</div>`}
+    </div>
+    <div class="card list">
+      <div class="card-title">Open Food Facts <span class="muted small">je 100 g</span></div>
+      ${ws.offErr ? `<div class="small muted">Nicht erreichbar (${esc(ws.offErr)}).</div>`
+        : (ws.off.length ? ws.off.map((it, i) => `<button class="item item-tap" data-act="wsPickOff" data-i="${i}"><span class="item-main">${esc(it.name)}${it.brand ? ` <span class="muted small">${esc(it.brand)}</span>` : ''}</span><span class="kcal">${fmtKcal(it.kcal100)} kcal/100 g</span></button>`).join('')
+          : '<div class="small muted">Kein Treffer.</div>')}
+    </div>`;
+  }
+  return body;
+}
+
+async function runWebSearch(q) {
+  let items = [];
+  try { items = await F.loadMcd(); } catch (e) { items = []; }
+  const mcd = F.searchMcd(items, q, 12);
+  let off = { ok: false, error: 'NETWORK' };
+  try { off = await F.searchOpenFoodFacts(q, 12); } catch (e) { off = { ok: false, error: 'NETWORK' }; }
+  if (!ui.ws || ui.ws.q !== q) return;
+  ui.ws.mcd = mcd;
+  ui.ws.off = off.ok ? off.results : [];
+  ui.ws.offErr = off.ok ? '' : (off.error || 'NETWORK');
+  ui.ws.stage = 'done';
+  render();
 }
 
 // ---- Getränke
@@ -1236,7 +1301,7 @@ function handleClick(e) {
     case 'dayPrev': if (ui.tab === 'log' || ui.screen === 'daycheck') { if (ui.screen === 'daycheck') ui.daycheckDate = D.addDays(ui.daycheckDate, -1); else { ui.day = D.addDays(ui.day, -1); ui.formErrors = {}; drinkState = null; } render(); } break;
     case 'dayNext': if (ui.screen === 'daycheck') { ui.daycheckDate = D.addDays(ui.daycheckDate, 1); } else { ui.day = D.addDays(ui.day, 1); ui.formErrors = {}; drinkState = null; } render(); break;
     case 'openDaycheck': ui.screen = 'daycheck'; ui.daycheckDate = el.dataset.date || today; ui.modal = null; render(); break;
-    case 'logMode': ui.logMode = el.dataset.mode; ui.formErrors = {}; ui.photo = ui.logMode === 'photo' ? ui.photo : null; ui.bc = ui.logMode === 'barcode' ? ui.bc : null; drinkState = ui.logMode === 'drinks' ? ensureDrinkState(ui.day) : drinkState; render(); break;
+    case 'logMode': ui.logMode = el.dataset.mode; ui.formErrors = {}; ui.photo = ui.logMode === 'photo' ? ui.photo : null; ui.bc = ui.logMode === 'barcode' ? ui.bc : null; ui.ws = ui.logMode === 'search' ? ui.ws : null; drinkState = ui.logMode === 'drinks' ? ensureDrinkState(ui.day) : drinkState; render(); break;
     case 'openLog': openLog(el.dataset.date || today, el.dataset.mode || 'manual'); break;
     case 'closeModal': case 'backdrop': ui.modal = null; if (ui.photo && ui.photo.foodSheet) ui.photo.foodSheet = null; render(); break;
     case 'toastUndo': {
@@ -1380,6 +1445,36 @@ function handleClick(e) {
       state.dishes.push({ id: S.uid(), updatedAt: Date.now(), name, kcal, composition: comp, origin: 'PHOTO', favorite: true });
       S.save(state); showToast('Zur Gerichteliste hinzugefügt'); render(); break;
     }
+    // --- Suche (Internet)
+    case 'wsAddMcd': {
+      const it = ui.ws && ui.ws.mcd[+el.dataset.i];
+      if (!it) break;
+      const e2 = S.addIntake(state, ui.day, it.name, it.kcal, 'WEB');
+      S.save(state); render();
+      showToast(`${it.name}: ${fmtKcal(it.kcal)} kcal übernommen`, { kind: 'intake', id: e2.id }); render(); break;
+    }
+    case 'wsPickOff': {
+      const it = ui.ws && ui.ws.off[+el.dataset.i];
+      if (!it) break;
+      const g = it.serving && it.serving >= 5 && it.serving <= 2000 ? Math.round(it.serving) : 100;
+      ui.ws.pick = { name: it.name + (it.brand ? ` (${it.brand})` : ''), kcal100: it.kcal100, grams: g };
+      render(); break;
+    }
+    case 'wsPickCancel': if (ui.ws) ui.ws.pick = null; render(); break;
+    case 'wsPickSave': {
+      const p = ui.ws && ui.ws.pick;
+      if (!p) break;
+      const name = String(p.name || '').trim();
+      const k100 = num(p.kcal100), grams = Math.round(num(p.grams));
+      if (!name) { showToast('Bitte Namen angeben'); break; }
+      if (!(k100 >= 0 && k100 <= 900)) { showToast('kcal/100 g zwischen 0 und 900'); break; }
+      if (!(grams >= 1 && grams <= 2000)) { showToast('Gramm zwischen 1 und 2000'); break; }
+      const total = Math.round(D.componentKcal(grams, k100));
+      if (total < 1 || total > 5000) { showToast('kcal muss zwischen 1 und 5000 liegen'); break; }
+      const e2 = S.addIntake(state, ui.day, name, total, 'WEB');
+      S.save(state); ui.ws.pick = null; render();
+      showToast('Gespeichert', { kind: 'intake', id: e2.id }); render(); break;
+    }
     // --- Barcode
     case 'bcReset': ui.bc = null; render(); break;
     case 'bcSave': {
@@ -1457,7 +1552,7 @@ function handleChange(e) {
   if (!kind) return;
   if (kind === 'logDate') {
     const v = el.value;
-    if (v && v >= state.settings.startDate && v <= S.today()) { ui.day = v; ui.formErrors = {}; drinkState = null; ui.photo = null; ui.bc = null; }
+    if (v && v >= state.settings.startDate && v <= S.today()) { ui.day = v; ui.formErrors = {}; drinkState = null; ui.photo = null; ui.bc = null; ui.ws = null; }
     render();
     return;
   }
@@ -1505,6 +1600,9 @@ function handleChange(e) {
   if (kind === 'bcName') { ui.bc.name = el.value.slice(0, 60); return; }
   if (kind === 'bcKcal') { ui.bc.kcal = el.value; render(); return; }
   if (kind === 'bcGrams') { ui.bc.grams = el.value; render(); return; }
+  if (kind === 'wsPickName') { if (ui.ws && ui.ws.pick) ui.ws.pick.name = el.value.slice(0, 60); return; }
+  if (kind === 'wsPickKcal') { if (ui.ws && ui.ws.pick) { ui.ws.pick.kcal100 = el.value; render(); } return; }
+  if (kind === 'wsPickGrams') { if (ui.ws && ui.ws.pick) { ui.ws.pick.grams = el.value; render(); } return; }
 }
 
 function handleInput(e) {
@@ -1630,6 +1728,14 @@ function handleSubmit(e) {
     const code = String(fd.get('code') || '').trim();
     if (!code) return;
     lookupBarcodeFromCode(code);
+    return;
+  }
+  if (kind === 'webSearch') {
+    const q = String(fd.get('q') || '').trim();
+    if (!q) return;
+    ui.ws = { q, stage: 'loading', mcd: [], off: [], offErr: '', pick: null };
+    render();
+    runWebSearch(q);
     return;
   }
   if (kind === 'profile') {

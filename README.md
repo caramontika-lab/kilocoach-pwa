@@ -21,6 +21,7 @@ statischen Hoster, z. B. GitHub Pages: alle Dateien dieses Ordners hochladen, fe
   - Gerichte: Favoriten und weitere Gerichte, anlegen/bearbeiten/löschen, Stern, Suche.
   - Foto: Bild verkleinern (1024 px, JPEG 80 %), KI-Schätzung über eine OpenAI-kompatible Chat-Completions-Adresse (Profil → KI: API-Key, Modell, API-Adresse; leer = OpenRouter, Standardmodell `google/gemma-4-31b-it:free`; für entrim z. B. `https://api.entrim.ai/v1/chat/completions` mit `deepseek-ai/DeepSeek-V4.1-Flash-1214`), Bestandteile gegen **BLS 4.0** auflösen, Portionen klein/mittel/groß, Bearbeiten (Gramm, kcal/100 g, sperren, hinzufügen per BLS-Suche, eigener Wert, zurücksetzen), „Zur Gerichteliste“.
   - Barcode: Nummer eingeben → **Open Food Facts**; im Chrome/Android zusätzlich Kamera-Scan (BarcodeDetector), Safari/iOS tippt die Nummer.
+  - Suche: Name eingeben → Treffer aus der mitgelieferten Nährwertliste von **McDonald's Österreich** (mcdonalds.at, 184 Produkte, je Portion; `data/mcdonalds_at.json`, neu erzeugbar mit `scripts/scrape_mcdonalds_at.py`) und live aus **Open Food Facts** (Search-a-licious, je 100 g, mit Gramm-Eingabe). Einträge tragen die Quelle `WEB`.
   - Getränke: Karten mit Mengen-Chips und Tageszähler, Zurücksetzen, Rückgängig, 10-l-Deckel, Getränke verwalten (Favorit, kcal/l, Mengen).
 - **Tagesscheck**: Bilanz, Mahlzeiten, Getränke, Aktivitäten je Tag; Status abgeleitet (OFFEN/ABGESCHLOSSEN/UNGÜLTIG).
 - **Aktivitäten**: MET-basiert netto (MET − 1) · BMR/24 · Dauer; Arten anlegen/bearbeiten/löschen.

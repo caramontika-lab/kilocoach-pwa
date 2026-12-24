@@ -139,3 +139,91 @@ export async function lookupBarcode(code) {
     },
   };
 }
+
+
+// ---- Websuche (McDonald's Österreich als mitgelieferte Nährwertliste, sonst Open Food Facts)
+
+export function normText(v) {
+  return String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+let mcdPromise = null;
+
+export function loadMcd() {
+  if (!mcdPromise) {
+    mcdPromise = fetch('data/mcdonalds_at.json')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((d) => (d.items || []).filter((it) => it && it.name && isFinite(it.kcal)))
+      .catch(() => { mcdPromise = null; return []; });
+  }
+  return mcdPromise;
+}
+
+export function searchMcd(items, query, limit = 12) {
+  const qn = normText(query);
+  const toks = qn.split(' ').filter(Boolean);
+  if (!toks.length) return [];
+  const scored = [];
+  for (const it of items || []) {
+    const nn = normText(it.name);
+    if (!toks.every((t) => nn.includes(t))) continue;
+    let sc = 0;
+    if (nn === qn) sc += 100;
+    else if (nn.startsWith(qn)) sc += 40;
+    const words = nn.split(' ');
+    for (const t of toks) if (words.some((w) => w.startsWith(t))) sc += 10;
+    sc -= nn.length * 0.05;
+    scored.push([sc, it]);
+  }
+  scored.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name, 'de'));
+  return scored.slice(0, limit).map((x) => x[1]);
+}
+
+async function offSearchOnce(query, limit) {
+  const url = 'https://search.openfoodfacts.org/search?q=' + encodeURIComponent(query) +
+    '&page_size=' + Math.min(Math.max(limit, 5), 20) +
+    '&fields=product_name,brands,nutriments,serving_quantity,quantity,code';
+  let res;
+  try { res = await fetch(url, { headers: { Accept: 'application/json' } }); } catch (e) { return { error: 'NETWORK' }; }
+  if (!res.ok) return { error: 'HTTP ' + res.status };
+  let json;
+  try { json = await res.json(); } catch (e) { return { error: 'JSON' }; }
+  return { hits: json.hits || [] };
+}
+
+export async function searchOpenFoodFacts(query, limit = 12) {
+  let r = await offSearchOnce(query, limit);
+  if (r.error) return { ok: false, error: r.error };
+  let hits = r.hits;
+  // OFF sucht wörtlich: bei mehreren Wörtern notfalls nur mit dem längsten weitersuchen
+  if (!hits.length) {
+    const toks = normText(query).split(' ').filter(Boolean);
+    if (toks.length > 1) {
+      const longest = toks.slice().sort((a, b) => b.length - a.length)[0];
+      r = await offSearchOnce(longest, limit);
+      if (r.error) return { ok: false, error: r.error };
+      hits = r.hits;
+    }
+  }
+  const out = []; const seen = new Set();
+  for (const h of hits) {
+    const kcal = Number(h.nutriments && h.nutriments['energy-kcal_100g']);
+    const name = String(h.product_name || '').trim();
+    if (!name || !isFinite(kcal) || kcal < 1) continue;
+    const key = String(h.code || name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const brands = (Array.isArray(h.brands) ? h.brands : [h.brands]).filter(Boolean)
+      .map((b) => String(b).replace(/^[a-z]{2}:/, '')).filter(Boolean);
+    out.push({
+      name,
+      brand: brands.join(', ').slice(0, 40),
+      kcal100: Math.round(kcal),
+      serving: Number(h.serving_quantity) || null,
+      code: String(h.code || ''),
+    });
+    if (out.length >= limit) break;
+  }
+  return { ok: true, results: out };
+}
