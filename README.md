@@ -24,6 +24,7 @@ statischen Hoster, z. B. GitHub Pages: alle Dateien dieses Ordners hochladen, fe
   - Getränke: Karten mit Mengen-Chips und Tageszähler, Zurücksetzen, Rückgängig, 10-l-Deckel, Getränke verwalten (Favorit, kcal/l, Mengen).
 - **Tagesscheck**: Bilanz, Mahlzeiten, Getränke, Aktivitäten je Tag; Status abgeleitet (OFFEN/ABGESCHLOSSEN/UNGÜLTIG).
 - **Aktivitäten**: MET-basiert netto (MET − 1) · BMR/24 · Dauer; Arten anlegen/bearbeiten/löschen.
+- **Apple Watch**: Aktivitätsenergie (kcal) je Tag von Hand eintragen oder per Knopf aus der Zwischenablage übernehmen (Kurzbefehl); auch per Link `#watch=412` bzw. `#watch=412&date=2026-12-24` (ohne Datum = heute). Wird wie eine Aktivität zum Verbrauch addiert – dafür den Basisfaktor auf 1,00 stellen. Kommt aus Apple Kurzbefehlen (Health → Aktivitätsenergie), die PWA selbst hat keinen HealthKit-Zugang.
 - **Gewicht**: Trend (EWMA, α = 0,1/Tag), kg/Woche, Diagramm (1/2/4 Wochen, 3 Monate, alles), Prognose (Plan und Ist mit Bandbreite), Messungen anlegen/bearbeiten/löschen (Startmessung geschützt).
 - **Profil/Einstellungen**: Profil ändern, Zielgewicht (Untergrenze BMI 18,5), Basisfaktor 1,00–1,60, Zieldefizit-Regler mit dynamischer Obergrenze (⌀ TDEE 14 Tage), 6-Monats-Schätzung, Portionsfaktoren, KI-Key/Modell, JSON-Backup exportieren/importieren, CSV-Export (ZIP mit 4 Dateien), alles löschen.
 

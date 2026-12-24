@@ -72,13 +72,15 @@ export async function estimateMeal(dataUrl, apiKey, model, baseUrl) {
   if (!apiKey) return { ok: false, error: 'NO_KEY' };
   let url = (baseUrl || '').trim() || DEFAULT_AI_URL;
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  // Modellnamen sind bei entrim groß/klein-sensitiv; iOS schreibt „Deepseek"
+  const mName = (model || 'google/gemma-4-31b-it:free').replace(/^deepseek-ai\/deepseek-/i, 'deepseek-ai/DeepSeek-');
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: model || 'google/gemma-4-31b-it:free',
+        model: mName,
         temperature: 0.2,
         messages: [{ role: 'user', content: [{ type: 'text', text: D.MEAL_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] }],
       }),
@@ -102,7 +104,7 @@ export async function estimateMeal(dataUrl, apiKey, model, baseUrl) {
   const content = body?.choices?.[0]?.message?.content;
   const est = content ? D.parseEstimate(content) : null;
   if (!est) return { ok: false, error: 'INVALID_RESPONSE' };
-  return { ok: true, estimate: est, model: model || 'google/gemma-4-31b-it:free' };
+  return { ok: true, estimate: est, model: mName };
 }
 
 export async function lookupBarcode(code) {

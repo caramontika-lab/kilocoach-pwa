@@ -25,6 +25,7 @@ export function emptyState() {
     drinkTypes: [],
     activityTypes: [],
     activities: [],
+    watchKcal: {},       // logischer Tag → Aktivitätsenergie der Apple Watch (kcal)
   };
 }
 
@@ -40,6 +41,7 @@ export function load() {
   s.settings = { ...emptyState().settings, ...(s.settings || {}) };
   if (!s.drinkTypes || !s.drinkTypes.length) s.drinkTypes = D.SEED_DRINK_TYPES.map((t) => ({ ...t, updatedAt: 0 }));
   if (!s.activityTypes || !s.activityTypes.length) s.activityTypes = D.SEED_ACTIVITY_TYPES.map((t) => ({ ...t, updatedAt: 0 }));
+  if (!s.watchKcal || typeof s.watchKcal !== 'object' || Array.isArray(s.watchKcal)) s.watchKcal = {};
   return s;
 }
 
@@ -91,6 +93,8 @@ export function daySummaries(state, from, to, todayIso) {
       const t = typeById.get(a.typeId);
       if (t && t.met != null) activityKcal += D.activityNetKcal(t.met, bmrVal, a.durationMin);
     }
+    const watchKcalVal = Number((state.watchKcal || {})[date]) || 0;
+    activityKcal += watchKcalVal;
     const tdeeVal = D.tdee(bmrVal, baseFactor, activityKcal);
     const minIntakeVal = D.minIntake(bmrVal);
     const entries = intakeByDay.get(date) || [];
@@ -98,7 +102,7 @@ export function daySummaries(state, from, to, todayIso) {
     const status = D.dayStatus(date < todayIso, entries.length > 0, intakeKcal, minIntakeVal);
     out.push({
       date, trendKg, bmr: bmrVal, baseFactor, targetDeficit,
-      activityKcal, tdee: tdeeVal, intakeKcal, minIntake: minIntakeVal,
+      activityKcal, watchKcal: watchKcalVal, tdee: tdeeVal, intakeKcal, minIntake: minIntakeVal,
       balance: intakeKcal - tdeeVal, status,
     });
     date = D.addDays(date, 1);

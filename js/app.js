@@ -119,6 +119,51 @@ function activityKcalOfEntry(a, date) {
   return D.activityNetKcal(t.met, bmrVal, a.durationMin);
 }
 
+// Apple Watch: Aktivitätsenergie je logischem Tag (kcal), z. B. aus Kurzbefehlen
+function setWatchKcal(date, kcal) {
+  if (!state.watchKcal) state.watchKcal = {};
+  if (kcal == null) delete state.watchKcal[date];
+  else state.watchKcal[date] = Math.round(kcal);
+  S.save(state);
+}
+
+function parseWatchKcal(text) {
+  const m = String(text == null ? '' : text).replace(/\u00a0/g, ' ').match(/-?\d+(?:[.,]\d+)?/);
+  if (!m) return null;
+  const v = Math.round(num(m[0]));
+  return (v >= 1 && v <= 5000) ? v : null;
+}
+
+async function watchFromClipboard(date) {
+  try {
+    const txt = await navigator.clipboard.readText();
+    const v = parseWatchKcal(txt);
+    if (v == null) { showToast('Keine brauchbare Zahl in der Zwischenablage'); render(); return; }
+    setWatchKcal(date, v);
+    showToast(`Watch: ${v} kcal übernommen`);
+    render();
+  } catch (err) {
+    showToast('Zwischenablage nicht verfügbar: ' + (err && err.message ? err.message : err));
+    render();
+  }
+}
+
+// Aufruf aus einem Kurzbefehl: …/kilocoach-pwa/#watch=412&date=2026-12-24
+function importWatchFromHash() {
+  const h = String(location.hash || '').replace(/^#/, '');
+  if (!h) return;
+  let q;
+  try { q = new URLSearchParams(h); } catch (e) { return; }
+  if (!q.has('watch')) return;
+  let date = q.get('date') || S.today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = S.today();
+  const v = parseWatchKcal(q.get('watch'));
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (v == null) { showToast('Watch-Wert im Link unbrauchbar'); return; }
+  setWatchKcal(date, v);
+  showToast(`Watch: ${v} kcal übernommen`);
+}
+
 // Getränke-Tageszustand (flüchtig, wird beim Verlassen zurückgesetzt)
 function ensureDrinkState(date) {
   if (drinkState && drinkState.date === date) return drinkState;
@@ -262,6 +307,7 @@ function viewToday() {
             <div class="card-title">Bilanz heute</div>
             <div class="line">Zufuhr <b>${fmtKcal(todaySum.intakeKcal)}</b> kcal</div>
             <div class="line">Verbrauch <b>${fmtKcal(todaySum.tdee)}</b> kcal</div>
+            ${todaySum.watchKcal ? `<div class="small muted">davon Watch-Aktivität ${fmtKcal(todaySum.watchKcal)} kcal</div>` : ''}
             <div class="small muted">${statusLine(todaySum)}</div>
             ${todaySum.intakeKcal === 0 && Math.round(todaySum.activityKcal) === 0 ? '<div class="small muted">Noch nichts erfasst</div>' : ''}
           </div>
@@ -355,7 +401,8 @@ function viewDaycheck() {
         ${acts.length ? acts.map((a) => {
           const t = state.activityTypes.find((x) => x.id === a.typeId);
           return `<div class="item"><span class="item-main">${esc(t ? t.name : 'Gelöschte Aktivität')}</span><span class="muted small">${a.durationMin} min</span><span class="kcal">${fmtKcal(activityKcalOfEntry(a, date))}</span><button class="icon-btn" data-act="actDel" data-id="${a.id}" aria-label="Löschen">${IC.trash}</button></div>`;
-        }).join('') : '<div class="small muted">Keine Einträge</div>'}
+        }).join('') : (sum.watchKcal ? '' : '<div class="small muted">Keine Einträge</div>')}
+        ${sum.watchKcal ? `<div class="item"><span class="item-main">Apple Watch</span><span class="muted small">Aktivitätsenergie</span><span class="kcal">${fmtKcal(sum.watchKcal)}</span><button class="icon-btn" data-act="watchDel" data-date="${date}" aria-label="Löschen">${IC.trash}</button></div>` : ''}
         <button class="btn ghost full mt" data-act="activityNew" data-date="${date}">Aktivität ergänzen</button>
       </div>
     </div>
@@ -811,7 +858,7 @@ function viewProfile() {
       <div class="card">
         <div class="card-title">Basisfaktor <span class="muted small">Alltag ohne Sport</span></div>
         <select data-change="baseFactor">${bfValues.map((v) => `<option value="${v}" ${period && Math.abs(period.baseFactor - v) < 1e-9 ? 'selected' : ''}>${v.toFixed(2).replace('.', ',')}</option>`).join('')}</select>
-        <div class="small muted mt">Standard 1,20. 1,00 = überwiegend sitzend, 1,60 = körperlich anstrengend.</div>
+        <div class="small muted mt">Standard 1,20. 1,00 = überwiegend sitzend, 1,60 = körperlich anstrengend. Wenn du Apple-Watch-Werte übernimmst: 1,00 wählen, sonst zählt der Alltag doppelt.</div>
       </div>
 
       <div class="card">
@@ -840,9 +887,9 @@ function viewProfile() {
       <div class="card">
         <div class="card-title">KI-Schätzung (Foto)</div>
         <form data-form="ai" novalidate>
-          <div class="field"><label>API-Key</label><input name="key" type="password" value="${esc(state.aiKey)}" autocomplete="off" placeholder="sk-or-…"></div>
-          <div class="field"><label>Modell</label><input name="model" value="${esc(state.settings.aiModel)}" autocomplete="off"></div>
-          <div class="field"><label>API-Adresse (leer = OpenRouter)</label><input name="base" value="${esc(state.settings.aiBase || '')}" autocomplete="off" placeholder="https://api.entrim.ai/v1/chat/completions"></div>
+          <div class="field"><label>API-Key</label><input name="key" type="password" value="${esc(state.aiKey)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-or-…"></div>
+          <div class="field"><label>Modell</label><input name="model" value="${esc(state.settings.aiModel)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+          <div class="field"><label>API-Adresse (leer = OpenRouter)</label><input name="base" value="${esc(state.settings.aiBase || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://api.entrim.ai/v1/chat/completions"></div>
           <button class="btn ghost" type="submit">Speichern</button>
         </form>
         <div class="small muted mt">Key bleibt nur auf diesem Gerät und wird nur für die Foto-Schätzung an die eingestellte API-Adresse gesendet.</div>
@@ -872,6 +919,7 @@ function modalForActivity() {
   const fe = ui.modal.errors || {};
   const types = state.activityTypes;
   const acts = state.activities.filter((a) => a.logicalDate === date);
+  const sum = summariesFor(date, date)[0] || {};
   return modalShell(`Aktivität · ${D.formatDateDe(date)}`, `
     <form data-form="actAdd" novalidate>
       <div class="field"><label>Art</label><select name="type">${types.filter((t) => t.met != null).map((t) => `<option value="${t.id}">${esc(t.name)} (MET ${String(t.met).replace('.', ',')})</option>`).join('')}</select></div>
@@ -884,7 +932,16 @@ function modalForActivity() {
         return `<div class="item"><span class="item-main">${esc(t ? t.name : '–')}</span><span class="muted small">${a.durationMin} min · ${fmtKcal(activityKcalOfEntry(a, date))} kcal</span><button class="icon-btn" data-act="actDel" data-id="${a.id}" aria-label="Löschen">${IC.trash}</button></div>`;
       }).join('')}
     </div>
-    <button class="btn ghost full mt" data-act="actTypesOpen">Aktivitäten verwalten</button>`);
+    <button class="btn ghost full mt" data-act="actTypesOpen">Aktivitäten verwalten</button>
+    <div class="section-line mt"><span>Apple Watch</span></div>
+    <form data-form="watchSet" novalidate>
+      <div class="row gap">
+        <div class="field grow"><label>Aktivitätsenergie (kcal)</label><input name="watchKcal" inputmode="numeric" value="${sum.watchKcal ? sum.watchKcal : ''}" placeholder="z. B. 412">${fe.watch ? `<div class="error">${esc(fe.watch)}</div>` : ''}</div>
+        <button class="btn ghost" type="submit">Speichern</button>
+      </div>
+    </form>
+    <button class="btn ghost full mt" data-act="watchPaste">Aus Zwischenablage übernehmen</button>
+    <div class="small muted mt">Wird wie eine Aktivität zum Verbrauch addiert. Für die Watch-Zahlen den Basisfaktor auf 1,00 stellen.</div>`);
 }
 
 function modalActTypes() {
@@ -1358,6 +1415,8 @@ function handleClick(e) {
       break;
     }
     // --- Gewicht
+    case 'watchPaste': watchFromClipboard(ui.modal && ui.modal.date ? ui.modal.date : today); break;
+    case 'watchDel': setWatchKcal(el.dataset.date, null); render(); break;
     case 'weightNew': ui.modal = { type: 'weight', errors: {}, date: today }; render(); break;
     case 'weightEdit': ui.modal = { type: 'weight', id: el.dataset.id, errors: {} }; render(); break;
     case 'weightDel': {
@@ -1536,6 +1595,15 @@ function handleSubmit(e) {
     S.save(state); ui.modal.errors = {}; render();
     return;
   }
+  if (kind === 'watchSet') {
+    const date = ui.modal.date;
+    const raw = String(fd.get('watchKcal') || '').trim();
+    if (!raw) { setWatchKcal(date, null); ui.modal.errors = {}; showToast('Watch-Wert entfernt'); render(); return; }
+    const v = parseWatchKcal(raw);
+    if (v == null) { ui.modal.errors = { watch: 'Zahl zwischen 1 und 5000 kcal' }; render(); return; }
+    setWatchKcal(date, v); ui.modal.errors = {}; showToast('Watch-Wert gespeichert'); render();
+    return;
+  }
   if (kind === 'actTypeSave') {
     const v = D.validateActivityType(fd.get('name'), fd.get('met'), state.activityTypes, ui.modal.id || null);
     if (!v.input) { ui.modal.errors = v.errors; render(); return; }
@@ -1596,7 +1664,8 @@ function handleSubmit(e) {
   }
   if (kind === 'ai') {
     state.aiKey = String(fd.get('key') || '').trim();
-    const model = String(fd.get('model') || '').trim();
+    // Modellnamen sind bei entrim groß/klein-sensitiv; iOS schreibt „Deepseek"
+    const model = String(fd.get('model') || '').trim().replace(/^deepseek-ai\/deepseek-/i, 'deepseek-ai/DeepSeek-');
     if (model) state.settings.aiModel = model;
     state.settings.aiBase = String(fd.get('base') || '').trim();
     S.save(state); render(); showToast('KI-Einstellungen gespeichert'); render();
@@ -1623,9 +1692,10 @@ setInterval(() => {
   if (t !== lastToday) { lastToday = t; ui.day = t; drinkState = null; render(); }
 }, 30000);
 
+importWatchFromHash();
 render();
 
-// Für Prüfzwecke (Konsole): window.__kilo
+window.addEventListener('hashchange', () => { importWatchFromHash(); render(); });
 window.__kilo = { ui, state, render, D };
 
 if ('serviceWorker' in navigator) {
