@@ -29,6 +29,34 @@ const ui = {
 
 const app = document.getElementById('app');
 
+// iOS: Die Bildschirmtastatur verkleinert nur den visuellen Viewport. Die feste Maske wird
+// deshalb an visualViewport.offsetTop/-height ausgerichtet (CSS-Variablen), sonst liegt das
+// aktive Eingabefeld hinter der Tastatur und die Seite scrollt darunter weg.
+const vv = window.visualViewport || null;
+function syncViewport() {
+  if (!vv) return;
+  const st = document.documentElement.style;
+  st.setProperty('--vv-top', Math.round(vv.offsetTop) + 'px');
+  st.setProperty('--vv-height', Math.round(vv.height) + 'px');
+}
+function keepFieldVisible() {
+  const el = document.activeElement;
+  const modal = el && el.closest ? el.closest('.modal') : null;
+  if (!modal) return;
+  const r = el.getBoundingClientRect();
+  const m = modal.getBoundingClientRect();
+  if (r.top < m.top + 12) modal.scrollTop += r.top - m.top - 24;
+  else if (r.bottom > m.bottom - 12) modal.scrollTop += r.bottom - m.bottom + 24;
+}
+if (vv) {
+  vv.addEventListener('resize', () => { syncViewport(); setTimeout(keepFieldVisible, 80); });
+  vv.addEventListener('scroll', syncViewport);
+  syncViewport();
+}
+app.addEventListener('focusin', (e) => {
+  if (e.target.closest && e.target.closest('.modal')) setTimeout(keepFieldVisible, 300);
+});
+
 // ------------------------------------------------------------------ Helfer
 
 function esc(s) {
@@ -1101,6 +1129,7 @@ function render() {
   else if (ui.tab === 'weight') html = viewWeight();
   else html = viewProfile();
   app.innerHTML = html + modalHtml() + toastHtml();
+  document.body.classList.toggle('modal-open', !!app.querySelector('.modal-backdrop'));
 }
 
 // ------------------------------------------------------------------ Aktionen

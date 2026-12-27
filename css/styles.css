@@ -166,10 +166,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 34px; }
 .progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
 .progress-bar { height: 100%; background: var(--accent); }
 
-/* Modal */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(8, 16, 12, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
+/* Modal: folgt dem visuellen Viewport, damit die Bildschirmtastatur (iOS) das
+   Eingabefeld nicht verdeckt. --vv-top/--vv-height setzt js/app.js. */
+body.modal-open { overflow: hidden; }
+.modal-backdrop { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-height, 100dvh); background: rgba(8, 16, 12, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
 @media (min-width: 600px) { .modal-backdrop { align-items: center; } }
-.modal { width: 100%; max-width: 560px; max-height: 88dvh; overflow: auto; background: var(--card); border-radius: 22px 22px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 30px rgba(0, 0, 0, .18); }
+.modal { width: 100%; max-width: 560px; max-height: 88%; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: var(--card); border-radius: 22px 22px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 30px rgba(0, 0, 0, .18); }
 @media (min-width: 600px) { .modal { border-radius: 20px; padding-bottom: 18px; } }
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .modal-body { padding-top: 4px; }
