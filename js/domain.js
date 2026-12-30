@@ -683,15 +683,18 @@ export function foodWords(text) {
 const PREPARED_PREFIXES = ['gekocht', 'gegart', 'gebraten', 'zubereitet'];
 const CONNECTORS = new Set(['mit', 'in', 'auf', 'und']);
 const isContentWord = (w) => w.length > 2 && !/^\d+$/.test(w);
+// Kompositum-Ende zählt als Treffer (Kochschinken → Schinken), aber erst ab 5 Zeichen,
+// damit kurze Wörter nicht in anderen stecken (Wein → Schwein, Eis → Reis).
+const wordHit = (w, qw) => w.startsWith(qw) || (qw.length >= 5 && w.endsWith(qw));
 
 function plainMatch(q, rawName, words) {
   const connector = words.findIndex((w) => CONNECTORS.has(w));
-  if (connector >= 0 && q.every((qw) => words.findIndex((w) => w.startsWith(qw)) > connector)) return false;
-  if (q.some((qw) => !words.some((w) => w === qw || (w.startsWith(qw) && w.length - qw.length < 6)))) return false;
+  if (connector >= 0 && q.every((qw) => words.findIndex((w) => wordHit(w, qw)) > connector)) return false;
+  if (q.some((qw) => !words.some((w) => w === qw || (wordHit(w, qw) && w.length - qw.length < 6)))) return false;
   for (const token of rawName.split(/[\s,;()/]+/)) {
     if (!token.includes('-')) continue;
     const parts = foodWords(token);
-    const hits = parts.map((part) => q.some((qw) => part.startsWith(qw)));
+    const hits = parts.map((part) => q.some((qw) => wordHit(part, qw)));
     if (hits.some((h) => h) && !hits.every((h) => h)) return false;
   }
   return true;
@@ -703,15 +706,17 @@ export function rankFood(query, candidates, strict = false) {
   const scored = [];
   for (const item of candidates) {
     const words = foodWords(item.name);
-    if (!q.every((qw) => words.some((w) => w.startsWith(qw)))) continue;
+    if (!q.every((qw) => words.some((w) => wordHit(w, qw)))) continue;
     if (strict && !plainMatch(q, item.name, words)) continue;
     const exact = q.filter((qw) => words.includes(qw)).length;
-    const firstIdx = words.findIndex((w) => q.some((qw) => w.startsWith(qw)));
+    const direct = words.findIndex((w) => q.some((qw) => w.startsWith(qw)));
+    const firstIdx = direct >= 0 ? direct : words.findIndex((w) => q.some((qw) => wordHit(w, qw)));
+    const suffixOnly = direct >= 0 ? 0 : 1;
     const extra = Math.max(0, words.filter(isContentWord).length - q.length);
     const prepared = words.some((w) => PREPARED_PREFIXES.some((p) => w.startsWith(p))) ? 0 : 1;
     const len = normalizeFood(item.name).length;
-    scored.push({ item, exact, firstIdx, extra, prepared, len });
+    scored.push({ item, exact, suffixOnly, firstIdx, extra, prepared, len });
   }
-  scored.sort((a, b) => b.exact - a.exact || a.firstIdx - b.firstIdx || a.extra - b.extra || a.prepared - b.prepared || a.len - b.len || (a.item.code < b.item.code ? -1 : a.item.code > b.item.code ? 1 : 0));
+  scored.sort((a, b) => b.exact - a.exact || a.suffixOnly - b.suffixOnly || a.firstIdx - b.firstIdx || a.extra - b.extra || a.prepared - b.prepared || a.len - b.len || (a.item.code < b.item.code ? -1 : a.item.code > b.item.code ? 1 : 0));
   return scored.map((s) => s.item);
 }

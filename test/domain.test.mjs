@@ -245,3 +245,19 @@ test('BLS-Rangfolge', () => {
   // Kleinschreibung und Umlaute
   assert.equal(D.rankFood('haehnchenbrust', items).length, 2);
 });
+
+test('BLS-Suche findet Komposita am Wortende (Schinken Käse Toast)', () => {
+  const items = [
+    { code: 'X1', name: 'Toast mit Kochschinken, Käse und Tomaten, gebacken', kcal: 204 },
+    { code: 'X2', name: 'Toast Hawaii', kcal: 206 },
+    { code: 'X3', name: 'Schweinebraten', kcal: 250 },
+  ];
+  const r = D.rankFood('Schinken Käse Toast', items);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].code, 'X1');
+  assert.equal(D.rankFood('Schinken Käse Toast', items, true)[0].code, 'X1');
+  // kurze Suchwörter treffen nur am Wortanfang (Wein ≠ Schwein)
+  assert.equal(D.rankFood('wein', items).length, 0);
+  // Kompositum-Ende ab 5 Zeichen zählt
+  assert.equal(D.rankFood('schinken', items).length, 1);
+});
