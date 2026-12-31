@@ -697,14 +697,14 @@ function logBarcode(date) {
 // ---- Suche (Internet)
 
 function wsState() {
-  if (!ui.ws) ui.ws = { q: '', stage: 'idle', mcd: [], off: [], offErr: '', pick: null };
+  if (!ui.ws) ui.ws = { q: '', stage: 'idle', mcd: [], off: [], bls: [], offErr: '', pick: null };
   return ui.ws;
 }
 
 function wsPickCard(p) {
   const total = Math.round(D.componentKcal(num(p.grams) || 0, num(p.kcal100) || 0));
   return `<div class="card">
-    <div class="card-title">Übernehmen <span class="muted small">Open Food Facts</span></div>
+    <div class="card-title">Übernehmen <span class="muted small">${esc(p.src || 'Open Food Facts')}</span></div>
     <div class="field"><label>Name</label><input data-change="wsPickName" value="${esc(p.name)}" maxlength="60"></div>
     <div class="row gap">
       <div class="field grow"><label>kcal/100 g</label><input data-change="wsPickKcal" inputmode="decimal" value="${esc(p.kcal100)}"></div>
@@ -720,7 +720,7 @@ function logSearch(date) {
   let body = `<form class="card" data-form="webSearch" novalidate>
       <div class="field"><label>Gericht oder Produkt</label><input name="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(ws.q || '')}" placeholder="z. B. McMuffin Bacon"></div>
       <button class="btn primary full" type="submit">Kalorien suchen</button>
-      <div class="small muted mt">Sucht bei McDonald's Österreich (mcdonalds.at, je Portion) und in Open Food Facts (je 100 g).</div>
+      <div class="small muted mt">Sucht bei McDonald's Österreich (mcdonalds.at, je Portion), in Open Food Facts (je 100 g) und im BLS 4.0 (je 100 g).</div>
     </form>`;
 
   if (ws.stage === 'loading') {
@@ -737,6 +737,11 @@ function logSearch(date) {
       ${ws.offErr ? `<div class="small muted">Nicht erreichbar (${esc(ws.offErr)}).</div>`
         : (ws.off.length ? ws.off.map((it, i) => `<button class="item item-tap" data-act="wsPickOff" data-i="${i}"><span class="item-main">${esc(it.name)}${it.brand ? ` <span class="muted small">${esc(it.brand)}</span>` : ''}</span><span class="kcal">${fmtKcal(it.kcal100)} kcal/100 g</span></button>`).join('')
           : '<div class="small muted">Kein Treffer.</div>')}
+    </div>
+    <div class="card list">
+      <div class="card-title">BLS 4.0 <span class="muted small">je 100 g</span></div>
+      ${ws.bls && ws.bls.length ? ws.bls.map((it, i) => `<button class="item item-tap" data-act="wsPickBls" data-i="${i}"><span class="item-main">${esc(it.name)}</span><span class="kcal">${fmtKcal(it.kcal)} kcal/100 g</span></button>`).join('')
+        : '<div class="small muted">Kein Treffer.</div>'}
     </div>`;
   }
   return body;
@@ -748,10 +753,13 @@ async function runWebSearch(q) {
   const mcd = F.searchMcd(items, q, 12);
   let off = { ok: false, error: 'NETWORK' };
   try { off = await F.searchOpenFoodFacts(q, 12); } catch (e) { off = { ok: false, error: 'NETWORK' }; }
+  let bls = [];
+  try { bls = await F.searchFood(q, 12); } catch (e) { bls = []; }
   if (!ui.ws || ui.ws.q !== q) return;
   ui.ws.mcd = mcd;
   ui.ws.off = off.ok ? off.results : [];
   ui.ws.offErr = off.ok ? '' : (off.error || 'NETWORK');
+  ui.ws.bls = bls;
   ui.ws.stage = 'done';
   render();
 }
@@ -1486,7 +1494,13 @@ function handleClick(e) {
       const it = ui.ws && ui.ws.off[+el.dataset.i];
       if (!it) break;
       const g = it.serving && it.serving >= 5 && it.serving <= 2000 ? Math.round(it.serving) : 100;
-      ui.ws.pick = { name: it.name + (it.brand ? ` (${it.brand})` : ''), kcal100: it.kcal100, grams: g };
+      ui.ws.pick = { name: it.name + (it.brand ? ` (${it.brand})` : ''), kcal100: it.kcal100, grams: g, src: 'Open Food Facts' };
+      render(); break;
+    }
+    case 'wsPickBls': {
+      const it = ui.ws && ui.ws.bls[+el.dataset.i];
+      if (!it) break;
+      ui.ws.pick = { name: it.name, kcal100: it.kcal, grams: 100, src: 'BLS 4.0' };
       render(); break;
     }
     case 'wsPickCancel': if (ui.ws) ui.ws.pick = null; render(); break;
@@ -1762,7 +1776,7 @@ function handleSubmit(e) {
   if (kind === 'webSearch') {
     const q = String(fd.get('q') || '').trim();
     if (!q) return;
-    ui.ws = { q, stage: 'loading', mcd: [], off: [], offErr: '', pick: null };
+    ui.ws = { q, stage: 'loading', mcd: [], off: [], bls: [], offErr: '', pick: null };
     render();
     runWebSearch(q);
     return;
