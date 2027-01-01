@@ -27,7 +27,14 @@ export function loadCatalog() {
 export async function searchFood(query, limit = 200, codePrefixes = null) {
   const items = await loadCatalog();
   const pool = codePrefixes ? items.filter((it) => codePrefixes.includes(it.code[0])) : items;
-  return D.rankFood(query, pool).slice(0, limit);
+  let r = D.rankFood(query, pool);
+  if (!r.length) {
+    for (const w of fallbackWords(query)) {
+      r = D.rankFood(w, pool);
+      if (r.length) break;
+    }
+  }
+  return r.slice(0, limit);
 }
 
 export async function bestMatch(name) {
@@ -148,6 +155,13 @@ export function normText(v) {
     .replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// Suchrückfall: die Suchwörter absteigend nach Länge (nur bei mehreren Wörtern).
+function fallbackWords(query) {
+  const toks = String(query == null ? '' : query).trim().split(/\s+/).filter(Boolean);
+  if (toks.length < 2) return [];
+  return toks.slice().sort((a, b) => b.length - a.length);
+}
+
 let mcdPromise = null;
 
 export function loadMcd() {
@@ -162,6 +176,19 @@ export function loadMcd() {
 
 export function searchMcd(items, query, limit = 12) {
   const qn = normText(query);
+  let r = mcdRank(items, qn, limit);
+  if (!r.length) {
+    for (const w of fallbackWords(query)) {
+      const wn = normText(w);
+      if (!wn || wn === qn) continue;
+      r = mcdRank(items, wn, limit);
+      if (r.length) break;
+    }
+  }
+  return r;
+}
+
+function mcdRank(items, qn, limit) {
   const toks = qn.split(' ').filter(Boolean);
   if (!toks.length) return [];
   const scored = [];
@@ -192,20 +219,7 @@ async function offSearchOnce(query, limit) {
   return { hits: json.hits || [] };
 }
 
-export async function searchOpenFoodFacts(query, limit = 12) {
-  let r = await offSearchOnce(query, limit);
-  if (r.error) return { ok: false, error: r.error };
-  let hits = r.hits;
-  // OFF sucht wörtlich: bei mehreren Wörtern notfalls nur mit dem längsten weitersuchen
-  if (!hits.length) {
-    const toks = normText(query).split(' ').filter(Boolean);
-    if (toks.length > 1) {
-      const longest = toks.slice().sort((a, b) => b.length - a.length)[0];
-      r = await offSearchOnce(longest, limit);
-      if (r.error) return { ok: false, error: r.error };
-      hits = r.hits;
-    }
-  }
+function offMapHits(hits, limit) {
   const out = []; const seen = new Set();
   for (const h of hits) {
     const kcal = Number(h.nutriments && h.nutriments['energy-kcal_100g']);
@@ -224,6 +238,23 @@ export async function searchOpenFoodFacts(query, limit = 12) {
       code: String(h.code || ''),
     });
     if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function searchOpenFoodFacts(query, limit = 12) {
+  let r = await offSearchOnce(query, limit);
+  if (r.error) return { ok: false, error: r.error };
+  let out = offMapHits(r.hits, limit);
+  // OFF sucht wörtlich: wenn nichts Verwertbares übrig bleibt (keine Treffer oder
+  // Treffer ohne kcal), notfalls nur mit dem längsten Wort weitersuchen
+  if (!out.length) {
+    for (const w of fallbackWords(query)) {
+      r = await offSearchOnce(w, limit);
+      if (r.error) return { ok: false, error: r.error };
+      out = offMapHits(r.hits, limit);
+      if (out.length) break;
+    }
   }
   return { ok: true, results: out };
 }

@@ -1,5 +1,5 @@
 // Kilocoach PWA – Service Worker: App-Shell und BLS-Daten offline vorhalten.
-const CACHE = 'kilocoach-v9';
+const CACHE = 'kilocoach-v10';
 const ASSETS = [
   './',
   './index.html',
